@@ -5,6 +5,7 @@
 <title>Arthorius 11 anos</title>
 <meta name="claude:search" content="Página de realidade aumentada que reconhece uma logo redonda em preto e branco, com uma caveira coroada, e mostra por cima dela o cartaz de 11 anos da banda, com caricaturas dos cinco músicos tocando e uma faixa de parabéns correndo na tela. A pessoa abre a câmera, envia uma foto ou assiste a uma simulação. Fundo preto com botão vermelho. Também chamada de RA por imagem, WebAR ou marcador.">
 <meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="preload" as="image" href="cartaz.webp">
 <link rel="icon" href="logo.jpg">
 <meta name="theme-color" content="#000000">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Anton&display=swap" media="print" onload="this.media='all'">
@@ -33,16 +34,17 @@ input[type=file]{position:absolute;opacity:0;width:1px;height:1px}
 #cartaz{left:164px;top:calc(632px + var(--topo));width:872px;height:1001px;object-fit:cover;border-radius:18px;box-shadow:0 0 0 4px #c5a059,0 -10px 34px #000a}
 #degrau{position:absolute;left:36px;right:36px;top:calc(606px + var(--topo));height:26px;border-radius:8px;background:linear-gradient(#e2bd72 0 4px,#26211a 4px,#0d0c0b);box-shadow:0 8px 20px #0008}
 #banda{position:absolute;inset:0 0 1050px;overflow:hidden}
-.musico{position:absolute;transform:translateY(660px);transition:transform .35s ease-in}
-.ativa .musico{transform:none;transition:transform .7s cubic-bezier(.2,1.35,.4,1);transition-delay:var(--espera)}
+.musico{position:absolute}
+.ativa .musico{animation:subir .5s cubic-bezier(.2,1.3,.4,1) var(--espera) both}
+@keyframes subir{from{transform:translateY(660px)}to{transform:none}}
 .balanco{position:absolute;inset:0;animation:balanco var(--ritmo) ease-in-out infinite alternate;animation-delay:var(--fase)}
 .braco{animation:tocar var(--toque) ease-in-out infinite alternate}
 #palco[hidden] *,#sobre:not(.ativa) *{animation-play-state:paused}
 @keyframes balanco{from{transform:rotate(-1.8deg)}to{transform:rotate(1.8deg) translateY(-7px)}}
 @keyframes tocar{from{transform:rotate(calc(var(--giro)*-1))}to{transform:rotate(var(--giro))}}
-.neve{position:absolute;inset:0;overflow:hidden;border-radius:40px;opacity:.85}
-.neve i{position:absolute;inset:-600px 0 0;background:radial-gradient(circle at 60px 80px,#fff 6px,#fff0 7.5px),radial-gradient(circle at 190px 300px,#fff 4px,#fff0 5.5px),radial-gradient(circle at 330px 40px,#fff 5px,#fff0 6.5px),radial-gradient(circle at 420px 210px,#fff 7px,#fff0 8.5px),radial-gradient(circle at 120px 470px,#fff 5px,#fff0 6.5px),radial-gradient(circle at 280px 560px,#fff 7px,#fff0 8.5px),radial-gradient(circle at 480px 430px,#fff 4px,#fff0 5.5px),radial-gradient(circle at 540px 110px,#fff 5px,#fff0 6.5px),radial-gradient(circle at 560px 560px,#fff 6px,#fff0 7.5px),radial-gradient(circle at 30px 250px,#fff 4px,#fff0 5.5px),radial-gradient(circle at 380px 370px,#fff 4px,#fff0 5.5px),radial-gradient(circle at 230px 170px,#fff 5px,#fff0 6.5px);background-size:600px 600px;animation:nevar 9s linear infinite}
-@keyframes nevar{to{transform:translateY(600px)}}
+.neve{position:absolute;inset:0;overflow:hidden;opacity:.85}
+.neve i{position:absolute;inset:-300px 0 0;background-size:300px 300px;animation:nevar 5s linear infinite}
+@keyframes nevar{to{transform:translateY(300px)}}
 .luzes{position:absolute;left:0;top:0;width:1200px;height:130px;overflow:visible}
 .luzes.a{animation:piscar 1.1s steps(2,jump-none) infinite alternate}.luzes.b{animation:piscar 1.1s steps(2,jump-none) infinite alternate-reverse}
 @keyframes piscar{from{opacity:.25}to{opacity:1}}
@@ -53,7 +55,7 @@ input[type=file]{position:absolute;opacity:0;width:1px;height:1px}
 @keyframes correr{to{transform:translateX(-50%)}}
 #estado{flex:1 1 100%;text-align:center}
 #estado span{display:inline-block;background:#000;padding:6px 14px;border-radius:999px;font-size:16px}
-@media (prefers-reduced-motion:reduce){*{transition:none!important}.balanco,.braco,.neve i,.luzes{animation:none!important}#faixa{white-space:normal;text-align:center;font-size:20px}#faixa div{animation:none;display:block;padding:8px 16px}#faixa .copia{display:none}}
+@media (prefers-reduced-motion:reduce){*{transition:none!important}.musico,.balanco,.braco,.neve i,.luzes{animation:none!important}#faixa{white-space:normal;text-align:center;font-size:20px}#faixa div{animation:none;display:block;padding:8px 16px}#faixa .copia{display:none}}
 </style>
 </head>
 <body>
@@ -92,7 +94,7 @@ input[type=file]{position:absolute;opacity:0;width:1px;height:1px}
 {
   // ======= CONFIGURAÇÃO =======
   const LOGOS = ['logo-caneca.jpg', 'logo.jpg']; // versões da logo que a câmera procura (quadradas, círculo encostando nas bordas)
-  const IMAGEM = 'imagem.jpg';      // cartaz principal
+  const IMAGEM = 'cartaz.webp';      // cartaz principal
   const NATAL = true;               // false volta à banda sem o tema natalino
   const TRANSPARENCIA = 0.6;        // do fundo atrás da arte (0 = sólido, 1 = invisível)
   const ESCALA = 1.7;               // largura da arte em relação à logo (1 = mesma largura)
@@ -107,15 +109,15 @@ input[type=file]{position:absolute;opacity:0;width:1px;height:1px}
   if (!MOSTRAR_TESTES) document.querySelectorAll('.testes').forEach(e => e.hidden = true);
   // caricaturas, de trás para a frente. Imagens: [arquivo, x, y, largura, altura]; braços têm ainda [ombro x, ombro y, tempo, giro, versão de Natal]
   const BANDA = [
-    { x: 320, y: 28, w: 560, h: 638, ritmo: '.9s', fase: '-.2s', espera: '.1s', corpo: ['integrantes/eder.webp', 8, 23, 544, 614], natal: ['integrantes/natal/eder.webp', 8, -32, 544, 692],
+    { x: 320, y: 28, w: 560, h: 638, ritmo: '.9s', fase: '-.2s', espera: '0.05s', corpo: ['integrantes/eder.webp', 8, 23, 544, 614], natal: ['integrantes/natal/eder.webp', 8, -32, 544, 692],
       bracos: [['integrantes/eder-esq.webp', 136, 293, 118, 110, 48, 43, '.18s', '9deg'].concat([['integrantes/natal/eder-esq.webp', 136, 293, 118, 110, 48, 43]]), ['integrantes/eder-dir.webp', 306, 293, 118, 110, 70, 43, '.23s', '-9deg'].concat([['integrantes/natal/eder-dir.webp', 306, 293, 118, 110, 70, 43]])] },
-    { x: -48, y: 74, w: 380, h: 566, ritmo: '.8s', fase: '-.5s', espera: '.35s', corpo: ['integrantes/denis.webp', 77, 20, 315, 550], natal: ['integrantes/natal/denis.webp', 53, -34, 339, 604],
+    { x: -48, y: 74, w: 380, h: 566, ritmo: '.8s', fase: '-.5s', espera: '0.17s', corpo: ['integrantes/denis.webp', 77, 20, 315, 550], natal: ['integrantes/natal/denis.webp', 53, -34, 339, 604],
       bracos: [['integrantes/denis-braco.webp', 63, 293, 123, 144, 41, 47, '.2s', '4deg'].concat([['integrantes/natal/denis-braco.webp', 63, 293, 123, 144, 41, 47]])] },
-    { x: 640, y: 74, w: 380, h: 566, ritmo: '1s', fase: '-.1s', espera: '.45s', corpo: ['integrantes/paulo.webp', 78, 46, 320, 524], natal: ['integrantes/natal/paulo.webp', 72, -23, 326, 593],
+    { x: 640, y: 74, w: 380, h: 566, ritmo: '1s', fase: '-.1s', espera: '0.23s', corpo: ['integrantes/paulo.webp', 78, 46, 320, 524], natal: ['integrantes/natal/paulo.webp', 72, -23, 326, 593],
       bracos: [['integrantes/paulo-braco.webp', 63, 293, 123, 144, 41, 47, '.25s', '4deg'].concat([['integrantes/natal/paulo-braco.webp', 63, 293, 123, 144, 41, 47]])] },
-    { x: 834, y: 74, w: 380, h: 566, ritmo: '.9s', fase: '-.7s', espera: '.6s', corpo: ['integrantes/newton.webp', 87, 22, 269, 548], natal: ['integrantes/natal/newton.webp', 87, -34, 269, 604],
+    { x: 834, y: 74, w: 380, h: 566, ritmo: '.9s', fase: '-.7s', espera: '0.30s', corpo: ['integrantes/newton.webp', 87, 22, 269, 548], natal: ['integrantes/natal/newton.webp', 87, -34, 269, 604],
       bracos: [['integrantes/newton-braco.webp', 63, 293, 123, 144, 41, 47, '.3s', '3.5deg'].concat([['integrantes/natal/newton-braco.webp', 63, 293, 123, 144, 41, 47]])] },
-    { x: 176, y: 74, w: 380, h: 566, ritmo: '.7s', fase: '-.3s', espera: '.2s', corpo: ['integrantes/arthorius.webp', 64, -22, 254, 592], natal: ['integrantes/natal/arthorius.webp', 64, -22, 254, 592],
+    { x: 176, y: 74, w: 380, h: 566, ritmo: '.7s', fase: '-.3s', espera: '0.10s', corpo: ['integrantes/arthorius.webp', 64, -22, 254, 592], natal: ['integrantes/natal/arthorius.webp', 64, -22, 254, 592],
       bracos: [['integrantes/arthorius-braco.webp', 227, 205, 127, 160, 45, 129, '.45s', '5deg'].concat([['integrantes/natal/arthorius-braco.webp', 227, 205, 127, 165, 45, 129]]), ['integrantes/arthorius-mic.webp', 61, 250, 110, 139, 43, 90, '.9s', '2deg'].concat([['integrantes/natal/arthorius-mic.webp', 61, 250, 110, 139, 43, 90]])] }
   ];
   const figura = ([src, x, y, w, h]) => { const i = new Image(); i.src = src; i.alt = ''; i.style.cssText = `left:${x}px;top:${y}px;width:${w}px;height:${h}px`; return i; };
@@ -130,8 +132,10 @@ input[type=file]{position:absolute;opacity:0;width:1px;height:1px}
   }
   sobre.style.setProperty('--topo', TOPO + 'px');
   if (NATAL) {
-    const neve = () => { const d = document.createElement('div'); d.className = 'neve'; d.append(document.createElement('i')); return d; };
-    $('banda').before(neve()); // atrás dos músicos, para não manchar os rostos
+    const neve = () => { const d = document.createElement('div'); d.className = 'neve'; const i = document.createElement('i'), c = document.createElement('canvas'), x = c.getContext('2d'); c.width = c.height = 300; x.fillStyle = '#fff';
+      for (const [a, b, r] of [[30, 40, 3], [95, 150, 2], [165, 20, 2.5], [210, 105, 3.5], [60, 235, 2.5], [140, 280, 3.5], [240, 215, 2], [270, 55, 2.5], [280, 280, 3], [15, 125, 2], [190, 185, 2], [115, 85, 2.5]]) { x.beginPath(); x.arc(a, b, r, 0, 7); x.fill(); }
+      i.style.backgroundImage = `url(${c.toDataURL()})`; d.append(i); return d; };
+    $('banda').prepend(neve()); // atrás dos músicos e só até o palco: cobrir o painel todo pesava no celular
     // pisca-pisca pendurado na borda de cima: um fio e dois grupos de lâmpadas que se alternam
     const vaos = 5, L = 1160 / vaos, ponto = (k, t) => [20 + (k + t) * L, 10 + 150 * t * (1 - t)], cores = ['#ff3b3b', '#ffd23f', '#39d46f', '#4aa8ff'];
     let fio = 'M20 10', grupos = ['', ''], n = 0;
@@ -144,6 +148,9 @@ input[type=file]{position:absolute;opacity:0;width:1px;height:1px}
   }
   $('fundo').style.background = `rgba(16,16,16,${1 - TRANSPARENCIA})`;
   cartazImg.src = IMAGEM;
+  // só mostra a arte com todas as imagens baixadas e decodificadas, para nada aparecer aos pedaços
+  let artePronta = false;
+  Promise.allSettled([...sobre.querySelectorAll('img')].map(i => i.decode())).then(() => artePronta = true);
   for (const classe of ['', 'copia']) for (const t of TEXTO) { // duas cópias seguidas, para a faixa correr sem emenda
     const s = document.createElement('span'); s.textContent = t; s.className = classe;
     if (classe) s.setAttribute('aria-hidden', 'true');
@@ -163,6 +170,9 @@ input[type=file]{position:absolute;opacity:0;width:1px;height:1px}
       return g;
     });
     motor = criarRastreador(jsfeat, cinzas, N);
+    // aquecimento: a primeira análise é sempre a mais lenta, então ela roda antes de a câmera aparecer
+    const w = 288, h = 512; quadro.width = w; quadro.height = h; q.fillStyle = '#777'; q.fillRect(0, 0, w, h); q.drawImage(c, 34, 146, 220, 220);
+    for (let i = 0; i < 4; i++) { motor.processar(q.getImageData(0, 0, w, h).data, w, h); await new Promise(r => setTimeout(r)); }
   }
 
   const estado = t => { const s = $('estado').firstChild; if (s.textContent !== t) s.textContent = t; };
@@ -231,7 +241,7 @@ input[type=file]{position:absolute;opacity:0;width:1px;height:1px}
       else if (agora - visto > 400) voltando = true; // a imagem já tinha ido para o centro: volta deslizando
       visto = agora;
     }
-    const falta = agora - visto, ativo = !!quad && (modo === 'foto' || falta < PERMANENCIA);
+    const falta = agora - visto, ativo = artePronta && !!quad && (modo === 'foto' || falta < PERMANENCIA);
     if (ativo && modo === 'foto') quad = alvo;
     else if (ativo && falta > 400) aproximar(cantosNoCentro(), 1 - Math.exp(-dt / 130), 1 - Math.exp(-dt / 130)); // logo saiu de cena
     else if (ativo && voltando) { const t = 1 - Math.exp(-dt / 60); aproximar(alvo, t, t); if (distancia(quad, alvo) < 6) voltando = false; }
@@ -240,11 +250,12 @@ input[type=file]{position:absolute;opacity:0;width:1px;height:1px}
       aproximar(alvo, Math.min(1, .3 + anda * 60), Math.min(1, .15 + Math.max(0, distancia(quad, alvo) / W - anda) * 9));
     }
     if (!ativo && modo !== 'foto') quad = quad && falta < PERMANENCIA + 300 ? quad : null;
-    sobre.style.opacity = ativo ? 1 : 0; sobre.classList.toggle('ativa', ativo);
+    sobre.style.opacity = ativo ? 1 : .002; sobre.classList.toggle('ativa', ativo);
     if (modo === 'camera') tela.style.opacity = ativo && falta < 150 ? 1 : 0;
     $('faixa').hidden = !ativo; $('estado').hidden = ativo;
-    if (modo !== 'foto') estado('Procurando a logo…');
+    if (modo !== 'foto') estado(quad && !artePronta ? 'Carregando a arte…' : 'Procurando a logo…');
     if (ativo) desenharQuad();
+    else if (modo === 'foto' && alvo && !artePronta) setTimeout(() => { if (modo === 'foto') mostrar(ultimaFoto); }, 150);
   }
 
   function passo() {
@@ -269,7 +280,10 @@ input[type=file]{position:absolute;opacity:0;width:1px;height:1px}
     fonte = modo === 'camera' ? video : tela;
     video.hidden = modo !== 'camera'; tela.hidden = false; tela.style.opacity = modo === 'camera' ? 0 : 1; tela.className = modo === 'foto' ? 'foto' : '';
     $('faixa').hidden = true; $('estado').hidden = false;
-    sobre.style.opacity = 0; sobre.classList.remove('ativa'); $('inicio').hidden = true; $('palco').hidden = false; estado('Preparando…');
+    sobre.classList.remove('ativa');
+    // deixa a arte já montada no tamanho da tela, quase invisível, enquanto procura a logo
+    sobre.style.opacity = .002; $('inicio').hidden = true; $('palco').hidden = false;
+    quad = cantosNoCentro(); desenharQuad(); quad = null; estado('Preparando…');
     const s = ++sessao;
     await new Promise(r => setTimeout(r, 30));
     try { await prepararMotor(); } catch (e) { sair(); avisar(e.message); return false; }

@@ -11,7 +11,7 @@ Realidade aumentada no navegador: aponte a câmera para a logo da Arthorius Rock
 
 ## Personalizar
 
-- **Cartaz:** substitua `imagem.jpg` (se usar PNG, ajuste o nome em `IMAGEM`).
+- **Cartaz:** substitua `cartaz.webp` (se usar outro formato, ajuste o nome em `IMAGEM`).
 - **Transparência do fundo, texto da faixa, tamanho da imagem, tempo na tela depois que a logo sai, logo e botões de teste:** bloco `CONFIGURAÇÃO` em `index.html`.
 - **Tema de Natal:** `NATAL = true` ou `false` no mesmo bloco.
 

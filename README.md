@@ -19,3 +19,4 @@ Realidade aumentada no navegador: aponte a câmera para a logo da Arthorius Rock
 - `index.html`: tela, câmera e posicionamento da imagem
 - `rastreador.js`: reconhecimento e acompanhamento da logo
 - `jsfeat.js`: biblioteca de visão computacional [jsfeat](https://github.com/inspirit/jsfeat) 0.0.8, licença MIT
+- `logo.jpg` e `logo-caneca.jpg`: versões da logo que o app reconhece (a plana e a impressa na caneca)

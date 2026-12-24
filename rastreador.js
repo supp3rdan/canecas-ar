@@ -6,14 +6,16 @@
       versão bem reduzida do quadro, que quase não sente o borrão do movimento.
    Uma correlação final (0 a 1) descarta falsos positivos. */
 (function (raiz) {
-  function criarRastreador(jsfeat, logoCinza, N) {
-    // logoCinza: Uint8 N x N. Só o círculo inscrito é usado.
+  function criarRastreador(jsfeat, logos, N) {
+    // logos: lista de versões da logo, cada uma Uint8 N x N em cinza. Só o círculo inscrito é usado.
     const U8 = jsfeat.U8_t | jsfeat.C1_t, F32 = jsfeat.F32_t | jsfeat.C1_t;
     const TAMANHOS = [420, 300, 212, 150, 106], RAIO = 0.485;
     const LADO = 512, LADOS = [640, 896, 480]; // maior lado do quadro ao seguir e, em rodízio, ao procurar
     const CORR_ACHAR = 0.6, CORR_SEGUIR = 0.42, novo = n => { const a = []; for (let i = 0; i < n; i++) a.push(new jsfeat.keypoint_t()); return a; };
 
     // ---- versões reduzidas da logo
+    let mips, modelo, guia; // da versão da logo em uso
+    function reduzir(logoCinza) {
     const mips = [{ n: N, d: logoCinza }];
     while (mips[mips.length - 1].n > 40) {
       const a = mips[mips.length - 1], n = a.n >> 1, d = new Uint8Array(n * n);
@@ -22,6 +24,8 @@
         d[y * n + x] = (a.d[p] + a.d[p + 1] + a.d[p + a.n] + a.d[p + a.n + 1] + 2) >> 2;
       }
       mips.push({ n, d });
+    }
+    return mips;
     }
     function mipPara(lado) { let k = 0; while (k < mips.length - 1 && mips[k + 1].n >= lado * 0.9) k++; return mips[k]; }
     function amostra(m, u, v) { // u,v de 0 a 1
@@ -62,7 +66,7 @@
 
     // ---- aprende a logo em vários tamanhos
     const dentro = (u, v, r) => (u - .5) * (u - .5) + (v - .5) * (v - .5) < r * r;
-    const modelo = TAMANHOS.map(t => {
+    const aprender = () => TAMANHOS.map(t => {
       const L = t + 60, img = new jsfeat.matrix_t(L, L, U8), m = mipPara(t);
       for (let y = 0; y < L; y++) for (let x = 0; x < L; x++) {
         const u = (x - 30 + .5) / t, v = (y - 30 + .5) / t;
@@ -76,11 +80,17 @@
       return { uv: new Float32Array(k2), d: new Int32Array(d2), n: k2.length / 2 };
     });
     // pontos usados para seguir: os melhores do tamanho médio, espaçados
+    function escolherGuia() {
     const guia = [];
     for (const nivel of [modelo[1], modelo[0]]) for (let i = 0; i < nivel.n && guia.length < 110; i++) {
       const u = nivel.uv[2 * i], v = nivel.uv[2 * i + 1];
       if (dentro(u, v, RAIO - .03) && guia.every(g => Math.hypot(g[0] - u, g[1] - v) > .045)) guia.push([u, v]);
     }
+    return guia;
+    }
+    const versoes = logos.map(l => { mips = reduzir(l); modelo = aprender(); guia = escolherGuia(); return { mips, modelo, guia }; });
+    const usar = v => { ({ mips, modelo, guia } = v); };
+    let versao = versoes[0];
 
     function bits(v) { v -= (v >> 1) & 0x55555555; v = (v & 0x33333333) + ((v >> 2) & 0x33333333); return ((v + (v >> 4) & 0xF0F0F0F) * 0x1010101) >>> 24; }
 
@@ -149,7 +159,7 @@
       return cv / Math.sqrt(va * vb);
     }
 
-    const MAXG = guia.length, pA = new Float32Array(MAXG * 2), pB = new Float32Array(MAXG * 2), ok = new Uint8Array(MAXG);
+    const MAXG = 110, pA = new Float32Array(MAXG * 2), pB = new Float32Array(MAXG * 2), ok = new Uint8Array(MAXG);
     function seguir(H) {
       comparar(H, pirA.data[0].data); pirA.build(pirA.data[0], true);
       let n = 0; const uv = [];
@@ -215,7 +225,18 @@
     }
 
     function detectar() {
-      const f = descrever(atual, 520, 12), de = [], para = [], cand = [];
+      const f = descrever(atual, 520, 12);
+      let melhor = null;
+      for (const v of versoes) {
+        usar(v); const r = casar(f);
+        if (r && (!melhor || r.corr > melhor.corr)) { melhor = r; versao = v; }
+        if (melhor && melhor.corr > .88) break; // já é esta, não precisa testar as outras
+      }
+      usar(versao);
+      return melhor;
+    }
+    function casar(f) {
+      const de = [], para = [], cand = [];
       for (let i = 0; i < f.ks.length; i++) {
         let m1 = 76, m2 = 76, bu = 0, bv = 0;
         for (const niv of modelo) { const D = niv.d; for (let j = 0; j < niv.n; j++) {
@@ -239,13 +260,13 @@
         preparar(w, h);
         const g = atual.data; for (let i = 0, p = 0; i < w * h; i++, p += 4) g[i] = (rgba[p] * 77 + rgba[p + 1] * 150 + rgba[p + 2] * 29) >> 8;
         pirB.data[0].data.set(g.subarray(0, w * h)); pirB.build(pirB.data[0], true);
-        const antes = pose; let r = pose && acompanhar();
+        usar(versao); const antes = pose; let r = pose && acompanhar();
         if (!r) r = detectar();
         pose = r && escalar(r.H, 1 / w, 1 / h);
         if (pose && antes) { const a = aplica(antes, .5, .5), b = aplica(pose, .5, .5); vel = [(b[0] - a[0]) * .6, (b[1] - a[1]) * .6]; } else vel = [0, 0];
         return r;
       },
-      temPose: () => !!pose, LADO, LADOS,
+      temPose: () => !!pose, versao: () => versoes.indexOf(versao), LADO, LADOS,
       zerar() { pose = null; vel = [0, 0]; }
     };
   }

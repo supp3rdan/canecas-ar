@@ -7,13 +7,14 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <link rel="icon" href="logo.jpg">
 <meta name="theme-color" content="#000000">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Anton&display=swap" media="print" onload="this.media='all'">
 <style>
 :root{color-scheme:dark;--vermelho:#c8102e}
 *{box-sizing:border-box;min-width:0}
 [hidden]{display:none!important}
 html,body{height:100%}
 body{margin:0;background:#000;color:#fff;font:17px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;overflow-x:clip}
-h1{font:400 clamp(34px,10vw,52px)/1.05 Impact,"Anton","Haettenschweiler","Arial Narrow Bold",sans-serif;margin:0}
+h1{font:400 clamp(34px,10vw,52px)/1.05 "Anton",Impact,"Haettenschweiler","Arial Narrow Bold",sans-serif;margin:0}
 p{margin:0}
 button,.botao{display:inline-flex;align-items:center;justify-content:center;min-height:48px;padding:10px 20px;border:2px solid #fff;border-radius:999px;background:#000;color:#fff;font-family:inherit;font-size:16px;font-weight:600;line-height:1.2;cursor:pointer;text-align:center}
 .principal{background:var(--vermelho);border-color:var(--vermelho);font-size:18px;min-height:56px}
@@ -28,7 +29,7 @@ input[type=file]{position:absolute;opacity:0;width:1px;height:1px}
 #palco canvas.foto{object-fit:contain}
 #sobre{position:absolute;left:0;top:0;transform-origin:0 0;max-width:none;opacity:0;transition:opacity .25s;pointer-events:none;will-change:transform}
 #barra{position:absolute;left:0;right:0;bottom:0;padding:16px 16px calc(20px + env(safe-area-inset-bottom));display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:center}
-#faixa{flex:1 1 100%;margin:0 -16px;overflow:hidden;background:#000;color:#ffd76a;border-block:2px solid #ffd76a;white-space:nowrap;font:400 26px/1.2 Impact,"Anton","Haettenschweiler","Arial Narrow Bold",sans-serif;letter-spacing:.02em}
+#faixa{flex:1 1 100%;margin:0 -16px;overflow:hidden;background:#000;color:#ffd76a;border-block:2px solid #ffd76a;white-space:nowrap;font:400 26px/1.2 "Anton",Impact,"Haettenschweiler","Arial Narrow Bold",sans-serif;letter-spacing:.02em}
 #faixa div{display:inline-flex;padding:9px 0;animation:correr 16s linear infinite}
 #faixa span::after{content:"★";margin:0 20px;color:#fff}
 @keyframes correr{to{transform:translateX(-50%)}}
@@ -63,11 +64,11 @@ input[type=file]{position:absolute;opacity:0;width:1px;height:1px}
 </div>
 
 <script src="jsfeat.js"></script>
-<script src="rastreador.js?v=2"></script>
+<script src="rastreador.js?v=3"></script>
 <script>
 {
   // ======= CONFIGURAÇÃO =======
-  const LOGO = 'logo.jpg';          // imagem que a câmera procura (quadrada, círculo encostando nas bordas)
+  const LOGOS = ['logo-caneca.jpg', 'logo.jpg']; // versões da logo que a câmera procura (quadradas, círculo encostando nas bordas)
   const IMAGEM = 'imagem.jpg';      // imagem que aparece por cima
   const ESCALA = 1.35;              // largura da imagem em relação à logo (1 = mesma largura)
   const PERMANENCIA = 2000;         // milissegundos que a imagem continua na tela depois que a logo sai
@@ -87,14 +88,18 @@ input[type=file]{position:absolute;opacity:0;width:1px;height:1px}
   }
 
   const carregar = src => new Promise((ok, erro) => { const i = new Image(); i.onload = () => ok(i); i.onerror = () => erro(new Error('Não foi possível abrir ' + src)); i.src = src; });
-  const logoPronta = carregar(LOGO); logoPronta.catch(() => {});
+  const logosProntas = Promise.all(LOGOS.map(carregar)); logosProntas.catch(() => {});
   async function prepararMotor() {
     if (motor) return;
-    const img = await logoPronta, N = 512, c = document.createElement('canvas'); c.width = c.height = N;
-    const x = c.getContext('2d'); x.drawImage(img, 0, 0, N, N);
-    const d = x.getImageData(0, 0, N, N).data, g = new Uint8Array(N * N);
-    for (let i = 0; i < g.length; i++) g[i] = (d[4 * i] * 77 + d[4 * i + 1] * 150 + d[4 * i + 2] * 29) >> 8;
-    motor = criarRastreador(jsfeat, g, N);
+    const N = 512, c = document.createElement('canvas'); c.width = c.height = N;
+    const x = c.getContext('2d', { willReadFrequently: true });
+    const cinzas = (await logosProntas).map(img => {
+      x.drawImage(img, 0, 0, N, N);
+      const d = x.getImageData(0, 0, N, N).data, g = new Uint8Array(N * N);
+      for (let i = 0; i < g.length; i++) g[i] = (d[4 * i] * 77 + d[4 * i + 1] * 150 + d[4 * i + 2] * 29) >> 8;
+      return g;
+    });
+    motor = criarRastreador(jsfeat, cinzas, N);
   }
 
   const estado = t => { const s = $('estado').firstChild; if (s.textContent !== t) s.textContent = t; };
@@ -115,10 +120,21 @@ input[type=file]{position:absolute;opacity:0;width:1px;height:1px}
   function cantosNaTela(H) {
     const fw = fonte.videoWidth || fonte.width, fh = fonte.videoHeight || fonte.height, W = $('palco').clientWidth, A = $('palco').clientHeight;
     const e = (modo === 'foto' ? Math.min : Math.max)(W / fw, A / fh), a = ESCALA / 2, b = a * sobre.naturalHeight / sobre.naturalWidth;
-    return [[.5 - a, .5 - b], [.5 + a, .5 - b], [.5 + a, .5 + b], [.5 - a, .5 + b]].map(([u, v]) => {
+    const cantos = [[.5 - a, .5 - b], [.5 + a, .5 - b], [.5 + a, .5 + b], [.5 - a, .5 + b]].map(([u, v]) => {
       const k = H[6] * u + H[7] * v + H[8];
       return [(H[0] * u + H[1] * v + H[2]) / k * fw * e + (W - fw * e) / 2, (H[3] * u + H[4] * v + H[5]) / k * fh * e + (A - fh * e) / 2];
     });
+    return caber(cantos, W, A - $('barra').offsetHeight);
+  }
+  // reduz e empurra a imagem só o necessário para ela aparecer inteira
+  function caber(cantos, W, A) {
+    const lim = c => [0, 1].map(i => [Math.min(...c.map(p => p[i])), Math.max(...c.map(p => p[i]))]), folga = 8;
+    let [[x0, x1], [y0, y1]] = lim(cantos);
+    const f = Math.min(1, (W - 2 * folga) / (x1 - x0), (A - 2 * folga) / (y1 - y0)), mx = (x0 + x1) / 2, my = (y0 + y1) / 2;
+    const c = cantos.map(p => [mx + (p[0] - mx) * f, my + (p[1] - my) * f]);
+    [[x0, x1], [y0, y1]] = lim(c);
+    const dx = Math.max(0, folga - x0) - Math.max(0, x1 - W + folga), dy = Math.max(0, folga - y0) - Math.max(0, y1 - A + folga);
+    return c.map(p => [p[0] + dx, p[1] + dy]);
   }
   function cantosNoCentro() { // de frente, inteira, acima da faixa
     const W = $('palco').clientWidth, A = $('palco').clientHeight - $('barra').offsetHeight, k = Math.min(W * .88 / sobre.naturalWidth, A * .88 / sobre.naturalHeight);
@@ -147,6 +163,7 @@ input[type=file]{position:absolute;opacity:0;width:1px;height:1px}
     const agora = performance.now(), dt = Math.min(100, agora - quando); quando = agora;
     if (!sobre.naturalWidth) return;
     if (H) {
+      $('faixa').hidden = false; $('estado').hidden = true; // a altura da barra entra na conta
       alvo = cantosNaTela(H);
       if (!quad || agora - visto > PERMANENCIA) { quad = alvo; voltando = false; }
       else if (agora - visto > 400) voltando = true; // a imagem já tinha ido para o centro: volta deslizando
@@ -233,7 +250,7 @@ input[type=file]{position:absolute;opacity:0;width:1px;height:1px}
   }
   $('simular').onclick = async () => {
     tela.width = 720; tela.height = 960;
-    try { cartaz = await logoPronta; } catch (e) { return avisar(e.message); }
+    try { cartaz = (await logosProntas).at(-1); } catch (e) { return avisar(e.message); }
     if (await entrar('simulacao')) passo();
   };
 

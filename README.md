@@ -1,0 +1,21 @@
+# canecas-ar
+
+**Acesse:** https://supp3rdan.github.io/canecas-ar/
+
+Realidade aumentada no navegador: aponte a câmera para a logo da Arthorius Rock Band e o cartaz de 11 anos aparece por cima dela, com uma faixa de parabéns. Só arquivos estáticos, sem servidor e sem etapa de build.
+
+## Publicar no GitHub Pages
+
+1. Em **Settings > Pages**, escolha **Deploy from a branch**, `main`, `/ (root)`.
+2. Abra o endereço no celular e toque em **Abrir a câmera**. A câmera exige HTTPS, que o Pages já oferece.
+
+## Personalizar
+
+- **Imagem que aparece:** substitua `imagem.jpg` (se usar PNG, ajuste o nome em `IMAGEM`).
+- **Texto da faixa, tamanho da imagem, logo e botões de teste:** bloco `CONFIGURAÇÃO` em `index.html`.
+
+## Arquivos
+
+- `index.html`: tela, câmera e posicionamento da imagem
+- `rastreador.js`: reconhecimento e acompanhamento da logo
+- `jsfeat.js`: biblioteca de visão computacional [jsfeat](https://github.com/inspirit/jsfeat) 0.0.8, licença MIT

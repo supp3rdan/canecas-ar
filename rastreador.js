@@ -1,0 +1,197 @@
+/* Reconhece uma imagem plana (a logo) num quadro de vídeo e devolve a posição dela.
+   1) detectar(): cantos FAST + descritores ORB em vários tamanhos + homografia RANSAC.
+   2) seguir(): redesenha a logo na última posição e mede o deslocamento até o quadro
+      atual por fluxo óptico. Como compara sempre com a logo original, não acumula desvio.
+   Uma correlação final (0 a 1) descarta falsos positivos. */
+(function (raiz) {
+  function criarRastreador(jsfeat, logoCinza, N) {
+    // logoCinza: Uint8 N x N. Só o círculo inscrito é usado.
+    const U8 = jsfeat.U8_t | jsfeat.C1_t, F32 = jsfeat.F32_t | jsfeat.C1_t;
+    const TAMANHOS = [420, 300, 212, 150, 106], RAIO = 0.485;
+    const CORR_MIN = 0.55, novo = n => { const a = []; for (let i = 0; i < n; i++) a.push(new jsfeat.keypoint_t()); return a; };
+
+    // ---- versões reduzidas da logo
+    const mips = [{ n: N, d: logoCinza }];
+    while (mips[mips.length - 1].n > 40) {
+      const a = mips[mips.length - 1], n = a.n >> 1, d = new Uint8Array(n * n);
+      for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) {
+        const p = 2 * y * a.n + 2 * x;
+        d[y * n + x] = (a.d[p] + a.d[p + 1] + a.d[p + a.n] + a.d[p + a.n + 1] + 2) >> 2;
+      }
+      mips.push({ n, d });
+    }
+    function mipPara(lado) { let k = 0; while (k < mips.length - 1 && mips[k + 1].n >= lado * 0.9) k++; return mips[k]; }
+    function amostra(m, u, v) { // u,v de 0 a 1
+      let x = u * m.n - 0.5, y = v * m.n - 0.5;
+      x = x < 0 ? 0 : x > m.n - 1.001 ? m.n - 1.001 : x; y = y < 0 ? 0 : y > m.n - 1.001 ? m.n - 1.001 : y;
+      const xi = x | 0, yi = y | 0, fx = x - xi, fy = y - yi, p = yi * m.n + xi, d = m.d;
+      return (d[p] * (1 - fx) + d[p + 1] * fx) * (1 - fy) + (d[p + m.n] * (1 - fx) + d[p + m.n + 1] * fx) * fy;
+    }
+
+    // ---- pontos característicos, bem distribuídos pela imagem
+    const brutos = novo(100000);
+    function pontos(img, max, limiar) {
+      jsfeat.fast_corners.set_threshold(limiar);
+      const n = jsfeat.fast_corners.detect(img, brutos, 20), C = 8, cel = Array.from({ length: C * C }, () => []);
+      for (let i = 0; i < n; i++) {
+        const k = brutos[i];
+        if (k.x < 20 || k.y < 20 || k.x >= img.cols - 20 || k.y >= img.rows - 20) continue; // a jsfeat às vezes devolve lixo
+        cel[(k.y * C / img.rows | 0) * C + (k.x * C / img.cols | 0)].push(k);
+      }
+      const saida = [], cota = Math.ceil(max / (C * C) * 1.8);
+      for (const c of cel) { c.sort((a, b) => b.score - a.score); for (const k of c.slice(0, cota)) saida.push(k); }
+      saida.sort((a, b) => b.score - a.score);
+      return saida.slice(0, max).map(k => { const q = new jsfeat.keypoint_t(k.x, k.y, k.score, 0, 0); q.angle = angulo(img, k.x, k.y); return q; });
+    }
+    const uMax = []; for (let v = 0; v <= 15; v++) uMax.push(Math.floor(Math.sqrt(15.5 * 15.5 - v * v)));
+    function angulo(img, px, py) {
+      const s = img.data, w = img.cols, c = py * w + px; let a = 0, b = 0;
+      for (let v = -15; v <= 15; v++) { const m = uMax[Math.abs(v)]; for (let u = -m; u <= m; u++) { const g = s[c + v * w + u]; a += u * g; b += v * g; } }
+      return Math.atan2(b, a);
+    }
+    function descrever(img, max, limiar) {
+      const liso = new jsfeat.matrix_t(img.cols, img.rows, U8);
+      jsfeat.imgproc.gaussian_blur(img, liso, 5);
+      const ks = pontos(liso, max, limiar), desc = new jsfeat.matrix_t(32, Math.max(1, ks.length), U8);
+      if (ks.length) jsfeat.orb.describe(liso, ks, ks.length, desc);
+      return { ks, d: new Int32Array(desc.buffer.i32.buffer, desc.buffer.i32.byteOffset, ks.length * 8) };
+    }
+
+    // ---- aprende a logo em vários tamanhos
+    const dentro = (u, v, r) => (u - .5) * (u - .5) + (v - .5) * (v - .5) < r * r;
+    const modelo = TAMANHOS.map(t => {
+      const L = t + 60, img = new jsfeat.matrix_t(L, L, U8), m = mipPara(t);
+      for (let y = 0; y < L; y++) for (let x = 0; x < L; x++) {
+        const u = (x - 30 + .5) / t, v = (y - 30 + .5) / t;
+        img.data[y * L + x] = dentro(u, v, RAIO + .01) ? amostra(m, u, v) : 200;
+      }
+      const f = descrever(img, 380, 14), k2 = [], d2 = [];
+      f.ks.forEach((k, i) => {
+        const u = (k.x - 30 + .5) / t, v = (k.y - 30 + .5) / t;
+        if (dentro(u, v, RAIO - .02)) { k2.push(u, v); for (let j = 0; j < 8; j++) d2.push(f.d[i * 8 + j]); }
+      });
+      return { uv: new Float32Array(k2), d: new Int32Array(d2), n: k2.length / 2 };
+    });
+    // pontos usados para seguir: os melhores do tamanho médio, espaçados
+    const guia = [];
+    for (const nivel of [modelo[1], modelo[0]]) for (let i = 0; i < nivel.n && guia.length < 110; i++) {
+      const u = nivel.uv[2 * i], v = nivel.uv[2 * i + 1];
+      if (dentro(u, v, RAIO - .03) && guia.every(g => Math.hypot(g[0] - u, g[1] - v) > .045)) guia.push([u, v]);
+    }
+
+    function bits(v) { v -= (v >> 1) & 0x55555555; v = (v & 0x33333333) + ((v >> 2) & 0x33333333); return ((v + (v >> 4) & 0xF0F0F0F) * 0x1010101) >>> 24; }
+
+    // ---- homografia
+    const kernel = new jsfeat.motion_model.homography2d(), M = new jsfeat.matrix_t(3, 3, F32);
+    const aplica = (H, u, v) => { const w = H[6] * u + H[7] * v + H[8]; return [(H[0] * u + H[1] * v + H[2]) / w, (H[3] * u + H[4] * v + H[5]) / w]; };
+    function ajustar(de, para, erro, minimo) {
+      const n = de.length; if (n < minimo) return null;
+      const masc = new jsfeat.matrix_t(n, 1, U8), par = new jsfeat.ransac_params_t(4, erro, 0.6, 0.995);
+      if (!jsfeat.motion_estimator.ransac(par, kernel, de, para, n, M, masc, 700)) return null;
+      const a = [], b = []; for (let i = 0; i < n; i++) if (masc.data[i]) { a.push(de[i]); b.push(para[i]); }
+      if (a.length < minimo) return null;
+      kernel.run(a, b, M, a.length);
+      return { H: Array.from(M.data.subarray(0, 9)), n: a.length };
+    }
+    function valida(H, w, h) { // quadrilátero convexo, não espelhado e de tamanho razoável
+      if (!H.every(Number.isFinite)) return false;
+      const q = [[0, 0], [1, 0], [1, 1], [0, 1]];
+      if (q.some(p => (H[6] * p[0] + H[7] * p[1] + H[8]) / H[8] < .2)) return false;
+      const c = q.map(p => aplica(H, p[0], p[1])); let area = 0, menor = 1e9, maior = 0;
+      for (let i = 0; i < 4; i++) {
+        const a = c[i], b = c[(i + 1) % 4], d = c[(i + 2) % 4];
+        if ((b[0] - a[0]) * (d[1] - b[1]) - (b[1] - a[1]) * (d[0] - b[0]) <= 0) return false;
+        area += (a[0] * b[1] - b[0] * a[1]) / 2;
+        const l = Math.hypot(a[0] - b[0], a[1] - b[1]); menor = Math.min(menor, l); maior = Math.max(maior, l);
+      }
+      return area > 55 * 55 && area < w * h * 6 && maior / menor < 5;
+    }
+    function inversa(m) {
+      const [a, b, c, d, e, f, g, h, i] = m, A = e * i - f * h, B = f * g - d * i, C = d * h - e * g, t = 1 / (a * A + b * B + c * C);
+      return [A * t, (c * h - b * i) * t, (b * f - c * e) * t, B * t, (a * i - c * g) * t, (c * d - a * f) * t, C * t, (b * g - a * h) * t, (a * e - b * d) * t];
+    }
+
+    let W = 0, HQ = 0, atual, pirA, pirB, pose = null, falhas = 0;
+    function preparar(w, h) {
+      if (w === W && h === HQ) return;
+      W = w; HQ = h; pose = null;
+      atual = new jsfeat.matrix_t(w, h, U8);
+      pirA = new jsfeat.pyramid_t(3); pirA.allocate(w, h, U8); pirB = new jsfeat.pyramid_t(3); pirB.allocate(w, h, U8);
+    }
+
+    // desenha a logo na posição H (com brilho/contraste do quadro) e devolve a correlação
+    function comparar(H, destino) {
+      const I = inversa(H), c = [[0, 0], [1, 0], [1, 1], [0, 1]].map(p => aplica(H, p[0], p[1]));
+      const x0 = Math.max(0, Math.floor(Math.min(...c.map(p => p[0])))), x1 = Math.min(W, Math.ceil(Math.max(...c.map(p => p[0]))));
+      const y0 = Math.max(0, Math.floor(Math.min(...c.map(p => p[1])))), y1 = Math.min(HQ, Math.ceil(Math.max(...c.map(p => p[1]))));
+      const lado = Math.max(Math.hypot(c[0][0] - c[1][0], c[0][1] - c[1][1]), Math.hypot(c[1][0] - c[2][0], c[1][1] - c[2][1]));
+      const m = mipPara(lado), q = atual.data, passo = destino ? 1 : 2; let n = 0, sa = 0, sb = 0, aa = 0, bb = 0, ab = 0;
+      if (destino) destino.fill(0);
+      for (let y = y0; y < y1; y += passo) for (let x = x0; x < x1; x += passo) {
+        const k = I[6] * x + I[7] * y + I[8], u = (I[0] * x + I[1] * y + I[2]) / k, v = (I[3] * x + I[4] * y + I[5]) / k;
+        if (!dentro(u, v, RAIO)) continue;
+        const a = amostra(m, u, v), b = q[y * W + x]; n++; sa += a; sb += b; aa += a * a; bb += b * b; ab += a * b;
+        if (destino) destino[y * W + x] = a < 1 ? 1 : a;
+      }
+      if (n < 400) return 0;
+      const va = aa - sa * sa / n, vb = bb - sb * sb / n, cv = ab - sa * sb / n;
+      if (vb / n < 60) return 0;
+      if (destino) {
+        const g = cv / va, o = (sb - g * sa) / n, lut = new Uint8ClampedArray(256);
+        for (let i = 0; i < 256; i++) lut[i] = g * i + o;
+        const fundo = sb / n; for (let i = 0; i < destino.length; i++) destino[i] = destino[i] ? lut[destino[i]] : fundo;
+      }
+      return cv / Math.sqrt(va * vb);
+    }
+
+    const MAXG = guia.length, pA = new Float32Array(MAXG * 2), pB = new Float32Array(MAXG * 2), ok = new Uint8Array(MAXG);
+    function seguir(H) {
+      comparar(H, pirA.data[0].data); pirA.build(pirA.data[0], true);
+      let n = 0; const uv = [];
+      for (const [u, v] of guia) { const [x, y] = aplica(H, u, v); if (x > 6 && y > 6 && x < W - 6 && y < HQ - 6) { pA[2 * n] = x; pA[2 * n + 1] = y; uv.push({ x: u, y: v }); n++; } }
+      if (n < 12) return null;
+      jsfeat.optical_flow_lk.track(pirA, pirB, pA, pB, n, 15, 20, ok, 0.02, 0.0005);
+      const de = [], para = []; for (let i = 0; i < n; i++) if (ok[i]) { de.push(uv[i]); para.push({ x: pB[2 * i], y: pB[2 * i + 1] }); }
+      const r = ajustar(de, para, 2.5, 12);
+      return r && valida(r.H, W, HQ) ? r.H : null;
+    }
+    function refinar(H, vezes, minimo) {
+      for (let i = 0; i < vezes && H; i++) H = seguir(H);
+      if (!H) return null;
+      const c = comparar(H); return c >= minimo ? { H, corr: c } : null;
+    }
+
+    function detectar() {
+      const f = descrever(atual, 520, 12), de = [], para = [], cand = [];
+      for (let i = 0; i < f.ks.length; i++) {
+        let m1 = 999, m2 = 999, bu = 0, bv = 0;
+        for (const niv of modelo) { const D = niv.d; for (let j = 0; j < niv.n; j++) {
+          let s = 0; for (let k = 0; k < 8 && s < m2; k++) s += bits(f.d[i * 8 + k] ^ D[j * 8 + k]);
+          if (s >= m2) continue;
+          const u = niv.uv[2 * j], v = niv.uv[2 * j + 1], perto = Math.abs(u - bu) + Math.abs(v - bv) < .04;
+          if (s < m1) { if (!perto) m2 = m1; m1 = s; bu = u; bv = v; } else if (!perto) m2 = s;
+        } }
+        if (m1 < 70 && m1 < m2 * .92) cand.push([m1 / m2, bu, bv, f.ks[i].x, f.ks[i].y]);
+      }
+      cand.sort((a, b) => a[0] - b[0]);
+      for (const c of cand.slice(0, 160)) { de.push({ x: c[1], y: c[2] }); para.push({ x: c[3], y: c[4] }); }
+      const r = ajustar(de, para, 5, 9);
+      if (!r || !valida(r.H, W, HQ)) return null;
+      return refinar(r.H, 3, CORR_MIN + .07);
+    }
+
+    return {
+      // rgba: dados de getImageData. Devolve {H, corr} (H leva 0..1 da logo para pixels do quadro) ou null.
+      processar(rgba, w, h) {
+        preparar(w, h);
+        const g = atual.data; for (let i = 0, p = 0; i < w * h; i++, p += 4) g[i] = (rgba[p] * 77 + rgba[p + 1] * 150 + rgba[p + 2] * 29) >> 8;
+        pirB.data[0].data.set(g.subarray(0, w * h)); pirB.build(pirB.data[0], true);
+        let r = pose && refinar(pose.H, 2, CORR_MIN);
+        if (!r) r = detectar();
+        pose = r; return r;
+      },
+      zerar() { pose = null; }
+    };
+  }
+  raiz.criarRastreador = criarRastreador;
+})(typeof window !== 'undefined' ? window : globalThis);

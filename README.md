@@ -13,6 +13,7 @@ Realidade aumentada no navegador: aponte a câmera para a logo da Arthorius Rock
 
 - **Cartaz:** substitua `imagem.jpg` (se usar PNG, ajuste o nome em `IMAGEM`).
 - **Transparência do fundo, texto da faixa, tamanho da imagem, tempo na tela depois que a logo sai, logo e botões de teste:** bloco `CONFIGURAÇÃO` em `index.html`.
+- **Tema de Natal:** `NATAL = true` ou `false` no mesmo bloco.
 
 ## Arquivos
 
@@ -20,4 +21,4 @@ Realidade aumentada no navegador: aponte a câmera para a logo da Arthorius Rock
 - `rastreador.js`: reconhecimento e acompanhamento da logo
 - `jsfeat.js`: biblioteca de visão computacional [jsfeat](https://github.com/inspirit/jsfeat) 0.0.8, licença MIT
 - `logo.jpg` e `logo-caneca.jpg`: versões da logo que o app reconhece (a plana e a impressa na caneca)
-- `integrantes/`: caricaturas da banda, com os braços separados para a animação
+- `integrantes/`: caricaturas da banda, com os braços separados para a animação (`natal/` tem a versão natalina)

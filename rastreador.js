@@ -2,13 +2,16 @@
    1) detectar(): cantos FAST + descritores ORB em vários tamanhos + homografia RANSAC.
    2) seguir(): redesenha a logo na última posição e mede o deslocamento até o quadro
       atual por fluxo óptico. Como compara sempre com a logo original, não acumula desvio.
+   3) procurarPerto(): se a câmera tremeu, busca a logo em volta da última posição numa
+      versão bem reduzida do quadro, que quase não sente o borrão do movimento.
    Uma correlação final (0 a 1) descarta falsos positivos. */
 (function (raiz) {
   function criarRastreador(jsfeat, logoCinza, N) {
     // logoCinza: Uint8 N x N. Só o círculo inscrito é usado.
     const U8 = jsfeat.U8_t | jsfeat.C1_t, F32 = jsfeat.F32_t | jsfeat.C1_t;
     const TAMANHOS = [420, 300, 212, 150, 106], RAIO = 0.485;
-    const CORR_MIN = 0.55, novo = n => { const a = []; for (let i = 0; i < n; i++) a.push(new jsfeat.keypoint_t()); return a; };
+    const LADO = 512, LADOS = [640, 896, 480]; // maior lado do quadro ao seguir e, em rodízio, ao procurar
+    const CORR_ACHAR = 0.6, CORR_SEGUIR = 0.42, novo = n => { const a = []; for (let i = 0; i < n; i++) a.push(new jsfeat.keypoint_t()); return a; };
 
     // ---- versões reduzidas da logo
     const mips = [{ n: N, d: logoCinza }];
@@ -29,13 +32,13 @@
     }
 
     // ---- pontos característicos, bem distribuídos pela imagem
-    const brutos = novo(100000);
+    const BORDA = 17, brutos = novo(100000);
     function pontos(img, max, limiar) {
       jsfeat.fast_corners.set_threshold(limiar);
-      const n = jsfeat.fast_corners.detect(img, brutos, 20), C = 8, cel = Array.from({ length: C * C }, () => []);
+      const n = jsfeat.fast_corners.detect(img, brutos, BORDA), C = 8, cel = Array.from({ length: C * C }, () => []);
       for (let i = 0; i < n; i++) {
         const k = brutos[i];
-        if (k.x < 20 || k.y < 20 || k.x >= img.cols - 20 || k.y >= img.rows - 20) continue; // a jsfeat às vezes devolve lixo
+        if (k.x < BORDA || k.y < BORDA || k.x >= img.cols - BORDA || k.y >= img.rows - BORDA) continue; // a jsfeat às vezes devolve lixo
         cel[(k.y * C / img.rows | 0) * C + (k.x * C / img.cols | 0)].push(k);
       }
       const saida = [], cota = Math.ceil(max / (C * C) * 1.8);
@@ -104,19 +107,21 @@
         area += (a[0] * b[1] - b[0] * a[1]) / 2;
         const l = Math.hypot(a[0] - b[0], a[1] - b[1]); menor = Math.min(menor, l); maior = Math.max(maior, l);
       }
-      return area > 55 * 55 && area < w * h * 6 && maior / menor < 5;
+      return area > 50 * 50 && area < w * h * 6 && maior / menor < 5;
     }
     function inversa(m) {
       const [a, b, c, d, e, f, g, h, i] = m, A = e * i - f * h, B = f * g - d * i, C = d * h - e * g, t = 1 / (a * A + b * B + c * C);
       return [A * t, (c * h - b * i) * t, (b * f - c * e) * t, B * t, (a * i - c * g) * t, (c * d - a * f) * t, C * t, (b * g - a * h) * t, (a * e - b * d) * t];
     }
 
-    let W = 0, HQ = 0, atual, pirA, pirB, pose = null, falhas = 0;
+    let W = 0, HQ = 0, atual, pirA, pirB, pose = null, vel = [0, 0]; // pose em frações do quadro
+    const memorias = {};
     function preparar(w, h) {
       if (w === W && h === HQ) return;
-      W = w; HQ = h; pose = null;
-      atual = new jsfeat.matrix_t(w, h, U8);
-      pirA = new jsfeat.pyramid_t(3); pirA.allocate(w, h, U8); pirB = new jsfeat.pyramid_t(3); pirB.allocate(w, h, U8);
+      W = w; HQ = h;
+      const nova = () => { const p = new jsfeat.pyramid_t(3); p.allocate(w, h, U8); return p; };
+      const m = memorias[w + 'x' + h] ||= { atual: new jsfeat.matrix_t(w, h, U8), a: nova(), b: nova() };
+      atual = m.atual; pirA = m.a; pirB = m.b;
     }
 
     // desenha a logo na posição H (com brilho/contraste do quadro) e devolve a correlação
@@ -161,10 +166,58 @@
       const c = comparar(H); return c >= minimo ? { H, corr: c } : null;
     }
 
+    // busca por translação em volta de H, num quadro reduzido
+    function procurarPerto(H) {
+      const c = [[0, 0], [1, 0], [1, 1], [0, 1]].map(p => aplica(H, p[0], p[1]));
+      const lado = Math.sqrt(Math.abs((c[2][0] - c[0][0]) * (c[3][1] - c[1][1]) - (c[2][1] - c[0][1]) * (c[3][0] - c[1][0])) / 2);
+      const f = Math.max(2, Math.min(10, lado / 30)), w = W / f | 0, h = HQ / f | 0, q = new Float32Array(w * h), g = atual.data;
+      for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { // média de cada bloco
+        const x0 = x * f | 0, y0 = y * f | 0, x1 = (x + 1) * f | 0, y1 = (y + 1) * f | 0; let t = 0;
+        for (let b = y0; b < y1; b++) for (let a = x0; a < x1; a++) t += g[b * W + a];
+        q[y * w + x] = t / ((x1 - x0) * (y1 - y0));
+      }
+      const I = inversa(H), m = mipPara(lado / f), px = [], cx = (c[0][0] + c[2][0]) / 2 / f, cy = (c[0][1] + c[2][1]) / 2 / f, r = Math.ceil(lado / f * .9);
+      for (let y = Math.floor(cy - r); y <= cy + r; y++) for (let x = Math.floor(cx - r); x <= cx + r; x++) {
+        const X = (x + .5) * f, Y = (y + .5) * f, k = I[6] * X + I[7] * Y + I[8], u = (I[0] * X + I[1] * Y + I[2]) / k, v = (I[3] * X + I[4] * Y + I[5]) / k;
+        if (dentro(u, v, RAIO)) px.push(x, y, amostra(m, u, v));
+      }
+      const D = Math.ceil(Math.max(W, HQ) * .2 / f), total = px.length / 3;
+      const nota = (dx, dy) => {
+        let n = 0, sa = 0, sb = 0, aa = 0, bb = 0, ab = 0;
+        for (let i = 0; i < px.length; i += 3) {
+          const x = px[i] + dx, y = px[i + 1] + dy; if (x < 0 || y < 0 || x >= w || y >= h) continue;
+          const a = px[i + 2], b = q[y * w + x]; n++; sa += a; sb += b; aa += a * a; bb += b * b; ab += a * b;
+        }
+        if (n < total * .5 || n < 60) return -1;
+        const va = aa - sa * sa / n, vb = bb - sb * sb / n;
+        return vb / n < 25 ? -1 : (ab - sa * sb / n) / Math.sqrt(va * vb);
+      };
+      let melhor = -1, mx = 0, my = 0;
+      for (let dy = -D; dy <= D; dy++) for (let dx = -D; dx <= D; dx++) { const t = nota(dx, dy); if (t > melhor) { melhor = t; mx = dx; my = dy; } }
+      if (melhor < .45) return null;
+      const pico = (a, b, c) => { const k = a - 2 * b + c; return k < 0 ? Math.max(-.5, Math.min(.5, (a - c) / (2 * k))) : 0; };
+      const tx = (mx + pico(nota(mx - 1, my), melhor, nota(mx + 1, my))) * f, ty = (my + pico(nota(mx, my - 1), melhor, nota(mx, my + 1))) * f;
+      return { H: mover(H, tx, ty), corr: melhor };
+    }
+    const mover = (H, x, y) => [H[0] + x * H[6], H[1] + x * H[7], H[2] + x * H[8], H[3] + y * H[6], H[4] + y * H[7], H[5] + y * H[8], H[6], H[7], H[8]];
+    const escalar = (H, x, y) => H.map((v, i) => i < 3 ? v * x : i < 6 ? v * y : v);
+    const parecidas = (A, B, tol) => [[0, 0], [1, 0], [1, 1], [0, 1]].every(p => { const a = aplica(A, p[0], p[1]), b = aplica(B, p[0], p[1]); return Math.hypot(a[0] - b[0], a[1] - b[1]) < tol; });
+
+    function acompanhar() {
+      const H0 = escalar(pose, W, HQ), previsto = mover(H0, vel[0] * W, vel[1] * HQ);
+      let r = refinar(previsto, 2, .7); if (r) return r;
+      const perto = procurarPerto(H0);
+      if (perto) {
+        r = refinar(perto.H, 2, CORR_SEGUIR); if (r && parecidas(r.H, perto.H, Math.max(W, HQ) * .06)) return r;
+        if (perto.corr > .7) return perto; // borrado demais para o ajuste fino: usa só o deslocamento
+      }
+      return refinar(previsto, 2, CORR_SEGUIR);
+    }
+
     function detectar() {
       const f = descrever(atual, 520, 12), de = [], para = [], cand = [];
       for (let i = 0; i < f.ks.length; i++) {
-        let m1 = 999, m2 = 999, bu = 0, bv = 0;
+        let m1 = 76, m2 = 76, bu = 0, bv = 0;
         for (const niv of modelo) { const D = niv.d; for (let j = 0; j < niv.n; j++) {
           let s = 0; for (let k = 0; k < 8 && s < m2; k++) s += bits(f.d[i * 8 + k] ^ D[j * 8 + k]);
           if (s >= m2) continue;
@@ -177,7 +230,7 @@
       for (const c of cand.slice(0, 160)) { de.push({ x: c[1], y: c[2] }); para.push({ x: c[3], y: c[4] }); }
       const r = ajustar(de, para, 5, 9);
       if (!r || !valida(r.H, W, HQ)) return null;
-      return refinar(r.H, 3, CORR_MIN + .07);
+      return refinar(r.H, 3, CORR_ACHAR);
     }
 
     return {
@@ -186,11 +239,14 @@
         preparar(w, h);
         const g = atual.data; for (let i = 0, p = 0; i < w * h; i++, p += 4) g[i] = (rgba[p] * 77 + rgba[p + 1] * 150 + rgba[p + 2] * 29) >> 8;
         pirB.data[0].data.set(g.subarray(0, w * h)); pirB.build(pirB.data[0], true);
-        let r = pose && refinar(pose.H, 2, CORR_MIN);
+        const antes = pose; let r = pose && acompanhar();
         if (!r) r = detectar();
-        pose = r; return r;
+        pose = r && escalar(r.H, 1 / w, 1 / h);
+        if (pose && antes) { const a = aplica(antes, .5, .5), b = aplica(pose, .5, .5); vel = [(b[0] - a[0]) * .6, (b[1] - a[1]) * .6]; } else vel = [0, 0];
+        return r;
       },
-      zerar() { pose = null; }
+      temPose: () => !!pose, LADO, LADOS,
+      zerar() { pose = null; vel = [0, 0]; }
     };
   }
   raiz.criarRastreador = criarRastreador;

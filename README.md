@@ -12,7 +12,7 @@ Realidade aumentada no navegador: aponte a câmera para a logo da Arthorius Rock
 ## Personalizar
 
 - **Imagem que aparece:** substitua `imagem.jpg` (se usar PNG, ajuste o nome em `IMAGEM`).
-- **Texto da faixa, tamanho da imagem, logo e botões de teste:** bloco `CONFIGURAÇÃO` em `index.html`.
+- **Texto da faixa, tamanho da imagem, tempo na tela depois que a logo sai, logo e botões de teste:** bloco `CONFIGURAÇÃO` em `index.html`.
 
 ## Arquivos
 

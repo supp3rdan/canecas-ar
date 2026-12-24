@@ -2,7 +2,7 @@
 
 **Acesse:** https://supp3rdan.github.io/canecas-ar/
 
-Realidade aumentada no navegador: aponte a câmera para a logo da Arthorius Rock Band e o cartaz de 11 anos aparece por cima dela, com uma faixa de parabéns. Só arquivos estáticos, sem servidor e sem etapa de build.
+Realidade aumentada no navegador: aponte a câmera para a logo da Arthorius Rock Band e o cartaz de 11 anos aparece por cima dela, com caricaturas dos cinco músicos tocando e uma faixa de parabéns. Só arquivos estáticos, sem servidor e sem etapa de build.
 
 ## Publicar no GitHub Pages
 
@@ -11,8 +11,8 @@ Realidade aumentada no navegador: aponte a câmera para a logo da Arthorius Rock
 
 ## Personalizar
 
-- **Imagem que aparece:** substitua `imagem.jpg` (se usar PNG, ajuste o nome em `IMAGEM`).
-- **Texto da faixa, tamanho da imagem, tempo na tela depois que a logo sai, logo e botões de teste:** bloco `CONFIGURAÇÃO` em `index.html`.
+- **Cartaz:** substitua `imagem.jpg` (se usar PNG, ajuste o nome em `IMAGEM`).
+- **Transparência do fundo, texto da faixa, tamanho da imagem, tempo na tela depois que a logo sai, logo e botões de teste:** bloco `CONFIGURAÇÃO` em `index.html`.
 
 ## Arquivos
 
@@ -20,3 +20,4 @@ Realidade aumentada no navegador: aponte a câmera para a logo da Arthorius Rock
 - `rastreador.js`: reconhecimento e acompanhamento da logo
 - `jsfeat.js`: biblioteca de visão computacional [jsfeat](https://github.com/inspirit/jsfeat) 0.0.8, licença MIT
 - `logo.jpg` e `logo-caneca.jpg`: versões da logo que o app reconhece (a plana e a impressa na caneca)
+- `integrantes/`: caricaturas da banda, com os braços separados para a animação
